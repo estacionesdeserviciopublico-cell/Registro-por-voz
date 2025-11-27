@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Registro por Voz</title>
+
+<style>
+    body {
+        font-family: Arial, sans-serif;
+        padding: 20px;
+        background: #ff8300;
+        margin: 0;
+    }
+
+    .contenedor {
+        max-width: 600px;
+        margin: auto;
+        background: white;
+        padding: 25px;
+        border-radius: 10px;
+        box-shadow: 0px 4px 10px rgba(0,0,0,0.3);
+    }
+
+    h2 {
+        text-align: center;
+        margin-bottom: 20px;
+    }
+
+    button {
+        padding: 12px 20px;
+        margin: 8px 5px;
+        font-size: 16px;
+        border: none;
+        border-radius: 8px;
+        color: white;
+        cursor: pointer;
+        transition: 0.2s;
+    }
+
+    #btnHablar { background: #2196F3; }
+    #btnHablar:hover { background: #1769aa; }
+
+    #btnProcesar { background: #4CAF50; }
+    #btnProcesar:hover { background: #2e7d32; }
+
+    #btnGuardar { background: #D32F2F; }
+    #btnGuardar:hover { background: #9a0007; }
+
+    textarea {
+        width: 100%;
+        height: 120px;
+        margin-top: 10px;
+        padding: 10px;
+        border-radius: 8px;
+        border: 1px solid #ccc;
+        resize: none;
+    }
+
+    pre {
+        background: #f1f1f1;
+        padding: 10px;
+        border-radius: 8px;
+        font-size: 14px;
+    }
+</style>
+</head>
+<body>
+
+<div class="contenedor">
+
+<h2>📲 Registro por Voz</h2>
+
+<button id="btnHablar">🎤 Hablar</button>
+<button id="btnProcesar">⚙ Procesar Datos</button>
+<button id="btnGuardar">💾 Guardar</button>
+
+<textarea id="texto" placeholder="Aquí aparecerá el texto reconocido"></textarea>
+
+<h3>Datos extraídos</h3>
+<pre id="salida"></pre>
+
+</div>
+
+<script type="module">
+
+/* ------------------- FIREBASE ------------------- */
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.0.0/firebase-app.js";
+import { getFirestore, collection, addDoc } from "https://www.gstatic.com/firebasejs/10.0.0/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyAOvCM58HOJ39kO53WTv7LXy2iiUae9AA8",
+  authDomain: "registro-por-voz-ecc4f.firebaseapp.com",
+  projectId: "registro-por-voz-ecc4f",
+  storageBucket: "registro-por-voz-ecc4f.firebasestorage.app",
+  messagingSenderId: "720888557930",
+  appId: "1:720888557930:web:53570c75e0c75d4ffd7513",
+  measurementId: "G-4KGR92822N"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+
+/* ------------------- RECONOCIMIENTO DE VOZ ------------------- */
+const recognition = new webkitSpeechRecognition();
+recognition.lang = "es-ES";
+
+document.getElementById("btnHablar").onclick = () => recognition.start();
+
+recognition.onresult = (event) => {
+    document.getElementById("texto").value = event.results[0][0].transcript;
+};
+
+/* ------------------- PROCESAR CON OPENAI ------------------- */
+let datosExtraidos = {};
+
+async function procesarTexto(texto) {
+    try {
+        const resp = await fetch("https://api.openai.com/v1/chat/completions", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "Authorization": "Bearer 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"
+            },
+            body: JSON.stringify({
+                model: "gpt-4o-mini",
+                messages: [
+                    { role: "system", content: "Extrae nombre, edad, ciudad y teléfono. Devuelve JSON válido." },
+                    { role: "user", content: texto }
+                ]
+            })
+        });
+
+        const data = await resp.json();
+        console.log("Respuesta de OpenAI:", data);
+
+        return JSON.parse(data.choices[0].message.content);
+
+    } catch (error) {
+        console.error("Error procesando texto:", error);
+        alert("No se pudo procesar el texto. Revisa la consola.");
+    }
+}
+
+document.getElementById("btnProcesar").onclick = async () => {
+    const texto = document.getElementById("texto").value.trim();
+    if (!texto) { alert("No hay texto que procesar."); return; }
+
+    datosExtraidos = await procesarTexto(texto);
+    if (datosExtraidos) {
+        document.getElementById("salida").innerText = JSON.stringify(datosExtraidos, null, 2);
+    }
+};
+
+/* ------------------- GUARDAR EN FIREBASE ------------------- */
+document.getElementById("btnGuardar").onclick = async () => {
+    if (!datosExtraidos || !datosExtraidos.nombre) {
+        alert("Primero procesa el texto.");
+        return;
+    }
+
+    try {
+        await addDoc(collection(db, "personas"), datosExtraidos);
+        alert("Datos guardados en Firebase");
+    } catch (error) {
+        console.error("Error guardando en Firebase:", error);
+        alert("No se pudo guardar en Firebase");
+    }
+};
+
+</script>
+</body>
+</html>
